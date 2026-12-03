@@ -3,75 +3,69 @@ const context = canvas.getContext("2d");
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (context) {
-  const stars = Array.from({ length: 115 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    radius: 0.4 + Math.random() * 1.05,
-    alpha: 0.15 + Math.random() * 0.52,
-    phase: Math.random() * Math.PI * 2,
-  }));
-  const pointer = { x: 0.78, y: 0.35, targetX: 0.78, targetY: 0.35, active: false, glow: 0 };
+  const pointer = { x: 0.72, y: 0.39, targetX: 0.72, targetY: 0.39, active: false, light: 0 };
   let width = 0;
   let height = 0;
   let frame = 0;
 
   function draw(time) {
     const seconds = motion.matches ? 0 : time / 1000;
-    const wide = width >= 760;
-    const radius = Math.min(width * (wide ? 0.23 : 0.42), height * 0.37, 328);
-    const centerX = width * (wide ? 0.78 : 0.73) + (pointer.x - 0.78) * 40;
-    const centerY = height * (wide ? 0.37 : 0.24) + (pointer.y - 0.35) * 34;
+    const compact = width < 760;
+    const sway = Math.sin(seconds * 0.34);
+    const shiftX = (pointer.x - 0.72) * width * 0.15;
+    const shiftY = (pointer.y - 0.39) * height * 0.14;
+    const foldX = width * (compact ? 0.93 : 0.73) + shiftX + sway * width * 0.027;
+    const foldY = height * (compact ? 0.28 : 0.46) + shiftY;
+    const sweep = Math.max(width, height * 0.85);
     context.clearRect(0, 0, width, height);
 
-    const haze = context.createRadialGradient(centerX, centerY, 8, centerX, centerY, radius * 1.65);
-    haze.addColorStop(0, "rgba(66, 104, 247, 0.27)");
-    haze.addColorStop(0.52, "rgba(44, 66, 164, 0.13)");
-    haze.addColorStop(1, "rgba(44, 66, 164, 0)");
-    context.fillStyle = haze;
+    const ambient = context.createRadialGradient(foldX, foldY, 0, foldX, foldY, sweep * 0.48);
+    ambient.addColorStop(0, "rgba(12, 73, 83, 0.23)");
+    ambient.addColorStop(0.55, "rgba(15, 44, 58, 0.13)");
+    ambient.addColorStop(1, "rgba(15, 44, 58, 0)");
+    context.fillStyle = ambient;
     context.fillRect(0, 0, width, height);
 
-    for (const star of stars) {
-      const shift = star.radius * 12;
-      const x = star.x * width + (pointer.x - 0.78) * shift;
-      const y = star.y * height + (pointer.y - 0.35) * shift;
-      const twinkle = 0.75 + 0.25 * Math.sin(star.phase + seconds * 0.85);
-      context.fillStyle = `rgba(151, 185, 255, ${star.alpha * twinkle})`;
-      context.beginPath();
-      context.arc(x, y, star.radius, 0, Math.PI * 2);
-      context.fill();
-    }
+    const threads = 36;
+    const bands = context.createLinearGradient(foldX - sweep * 0.32, foldY + height * 0.38, foldX + sweep * 0.26, 0);
+    bands.addColorStop(0, "rgba(64, 86, 150, 0)");
+    bands.addColorStop(0.34, "rgba(69, 107, 145, 0.2)");
+    bands.addColorStop(0.62, "rgba(100, 233, 213, 0.68)");
+    bands.addColorStop(0.81, "rgba(85, 151, 208, 0.34)");
+    bands.addColorStop(1, "rgba(92, 113, 204, 0.04)");
+    context.strokeStyle = bands;
 
-    context.save();
-    context.translate(centerX, centerY);
-    context.rotate(-0.49 + seconds * 0.035);
-    for (let ring = 0; ring < 10; ring += 1) {
-      const orbit = radius * (0.33 + ring * 0.072);
-      context.strokeStyle = `rgba(113, 156, 255, ${0.13 + ring * 0.008})`;
-      context.lineWidth = ring % 3 === 0 ? 1.2 : 0.65;
+    for (let index = 0; index < threads; index += 1) {
+      const row = index / (threads - 1);
+      const bend = Math.sin(row * Math.PI);
+      context.globalAlpha = (compact ? 0.52 : 0.81) * (0.25 + 0.75 * bend);
+      context.lineWidth = index === 22 ? 1.4 : 0.8;
       context.beginPath();
-      context.ellipse(0, 0, orbit, orbit * 0.72, ring * 0.085, 0, Math.PI * 2);
+      context.moveTo(foldX - sweep * (0.46 + row * 0.11), height * (1.14 + row * 0.19));
+      context.bezierCurveTo(
+        foldX - sweep * (0.05 + row * 0.19), height * (0.80 + row * 0.16),
+        foldX - sweep * (0.34 - row * 0.12), foldY - height * (0.30 - row * 0.21 + sway * 0.04),
+        foldX + sweep * (row - 0.5) * 0.091, foldY + height * (row - 0.5) * 0.15,
+      );
+      context.bezierCurveTo(
+        foldX + sweep * (0.20 + row * 0.10), foldY + height * (0.04 + row * 0.19),
+        foldX + sweep * (0.23 + row * 0.11), foldY - height * (0.49 - row * 0.17),
+        foldX + sweep * (0.44 + row * 0.17), -height * (0.05 + row * 0.33),
+      );
       context.stroke();
     }
-    for (let point = 0; point < 4; point += 1) {
-      const orbit = radius * (0.5 + point * 0.1);
-      const angle = point * 2.2 + seconds * (0.22 + point * 0.06);
-      context.shadowBlur = 14;
-      context.shadowColor = "#a0caff";
-      context.fillStyle = point % 2 ? "#b9d1ff" : "#7ba2ff";
-      context.beginPath();
-      context.arc(Math.cos(angle) * orbit, Math.sin(angle) * orbit * 0.72, 2 + point * 0.24, 0, Math.PI * 2);
-      context.fill();
-    }
-    context.restore();
+    context.globalAlpha = 1;
 
-    if (pointer.glow > 0.002) {
+    if (pointer.light > 0.002) {
       const x = width * pointer.x;
       const y = height * pointer.y;
-      const glow = context.createRadialGradient(x, y, 0, x, y, 210);
-      glow.addColorStop(0, `rgba(118, 144, 255, ${0.23 * pointer.glow})`);
-      glow.addColorStop(1, "rgba(118, 144, 255, 0)");
-      context.fillStyle = glow;
-      context.fillRect(x - 210, y - 210, 420, 420);
+      const radius = Math.min(290, Math.max(130, width * 0.22));
+      const spotlight = context.createRadialGradient(x, y, 0, x, y, radius);
+      spotlight.addColorStop(0, `rgba(71, 223, 202, ${0.19 * pointer.light})`);
+      spotlight.addColorStop(0.37, `rgba(26, 151, 153, ${0.09 * pointer.light})`);
+      spotlight.addColorStop(1, "rgba(26, 151, 153, 0)");
+      context.fillStyle = spotlight;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
   }
 
@@ -80,9 +74,9 @@ if (context) {
       syncMotion();
       return;
     }
-    pointer.x += (pointer.targetX - pointer.x) * 0.065;
-    pointer.y += (pointer.targetY - pointer.y) * 0.065;
-    pointer.glow += ((pointer.active ? 1 : 0) - pointer.glow) * 0.055;
+    pointer.x += (pointer.targetX - pointer.x) * 0.075;
+    pointer.y += (pointer.targetY - pointer.y) * 0.075;
+    pointer.light += ((pointer.active ? 1 : 0) - pointer.light) * 0.075;
     draw(time);
     frame = requestAnimationFrame(tick);
   }
@@ -100,9 +94,9 @@ if (context) {
   function syncMotion() {
     cancelAnimationFrame(frame);
     if (motion.matches || document.hidden) {
-      pointer.x = pointer.targetX = 0.78;
-      pointer.y = pointer.targetY = 0.35;
-      pointer.glow = 0;
+      pointer.x = pointer.targetX = 0.72;
+      pointer.y = pointer.targetY = 0.39;
+      pointer.light = 0;
       pointer.active = false;
       draw(0);
     } else {

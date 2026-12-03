@@ -2,7 +2,7 @@
   color-scheme: dark;
   font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   color: #f8faff;
-  background: #080a14;
+  background: #07090b;
   font-synthesis: none;
 }
 
@@ -13,9 +13,9 @@ body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(ellipse at 87% 24%, #172656 0%, transparent 58%),
-    radial-gradient(ellipse at 35% 110%, #111c34 0%, transparent 58%),
-    #080a14;
+    radial-gradient(ellipse at 87% 26%, #102022 0%, transparent 52%),
+    radial-gradient(ellipse at 76% 113%, #13182b 0%, transparent 56%),
+    #07090b;
 }
 
 .sky {
@@ -41,7 +41,7 @@ body {
   letter-spacing: -.056em;
   line-height: .9;
   color: #fff;
-  text-shadow: 0 12px 64px rgb(75 108 245 / .16);
+  text-shadow: 0 12px 64px rgb(57 146 162 / .14);
 }
 
 .discord-card, .project-card {
@@ -56,9 +56,9 @@ body {
   align-items: center;
   gap: 14px;
   padding: 11px 15px 11px 11px;
-  border: 1px solid #35406c;
+  border: 1px solid #343a4b;
   border-radius: 17px;
-  background: linear-gradient(110deg, #1a203a, #111626);
+  background: linear-gradient(110deg, #1b1e2b, #121620);
 }
 
 .discord-card:hover, .project-card:hover {
@@ -108,9 +108,9 @@ body {
   gap: 8px;
   min-width: 0;
   padding: 18px;
-  border: 1px solid #303a58;
+  border: 1px solid #2a323d;
   border-radius: 15px;
-  background: linear-gradient(151deg, rgb(26 33 54 / .96), rgb(14 18 32 / .97));
+  background: linear-gradient(151deg, rgb(25 31 40 / .96), rgb(13 17 23 / .97));
 }
 .project-card--meshy { --accent: #c1fa61; }
 .project-card--convert { --accent: #99c9ff; }
