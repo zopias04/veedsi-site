@@ -3,81 +3,82 @@ const context = canvas.getContext("2d");
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (context) {
-  const pointer = { x: 0.72, y: 0.39, targetX: 0.72, targetY: 0.39, active: false, light: 0 };
+  const pointer = { x: 0, y: 0, targetX: 0, targetY: 0, visible: false, strength: 0 };
+  const ripples = [];
+  const rippleDuration = 920;
+  let dots = [];
   let width = 0;
   let height = 0;
   let frame = 0;
 
-  function draw(time) {
-    const seconds = motion.matches ? 0 : time / 1000;
+  function draw(now, animated) {
+    const time = animated ? now / 1000 : 0;
     const compact = width < 760;
-    const sway = Math.sin(seconds * 0.34);
-    const shiftX = (pointer.x - 0.72) * width * 0.15;
-    const shiftY = (pointer.y - 0.39) * height * 0.14;
-    const foldX = width * (compact ? 0.93 : 0.73) + shiftX + sway * width * 0.027;
-    const foldY = height * (compact ? 0.28 : 0.46) + shiftY;
-    const sweep = Math.max(width, height * 0.85);
+    const centerX = width * (compact ? 0.78 : 0.76);
+    const centerY = height * (compact ? 0.58 : 0.48);
+    const glowX = centerX + Math.sin(time * 0.8) * width * 0.11;
+    const glowY = centerY + Math.sin(time * 0.65) * height * 0.17;
+    const glowRadius = Math.min(590, Math.max(width * 0.38, height * 0.33));
+    const activeRipples = ripples.map(({ x, y, start }) => {
+      const progress = Math.max(0, (now - start) / rippleDuration);
+      return { x, y, radius: 5 + progress * 275, opacity: (1 - progress) ** 2 };
+    });
+
     context.clearRect(0, 0, width, height);
+    const glow = context.createRadialGradient(glowX, glowY, 0, glowX, glowY, glowRadius);
+    glow.addColorStop(0, "rgba(98, 167, 66, 0.22)");
+    glow.addColorStop(0.55, "rgba(61, 110, 53, 0.11)");
+    glow.addColorStop(1, "rgba(61, 110, 53, 0)");
+    context.fillStyle = glow;
+    context.fillRect(glowX - glowRadius, glowY - glowRadius, glowRadius * 2, glowRadius * 2);
 
-    const ambient = context.createRadialGradient(foldX, foldY, 0, foldX, foldY, sweep * 0.48);
-    ambient.addColorStop(0, "rgba(12, 73, 83, 0.23)");
-    ambient.addColorStop(0.55, "rgba(15, 44, 58, 0.13)");
-    ambient.addColorStop(1, "rgba(15, 44, 58, 0)");
-    context.fillStyle = ambient;
-    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#b8ec86";
+    for (const { x, y } of dots) {
+      const distanceFromGlow = Math.hypot(x - glowX, y - glowY);
+      const glowWeight = Math.max(0, 1 - distanceFromGlow / glowRadius);
+      const wave = 0.5 + 0.5 * Math.sin(distanceFromGlow * 0.028 - time * 2.4);
+      const visibility = compact ? 0.65 : Math.min(1, 0.18 + (x / width) ** 2 * 1.65);
+      const distanceFromPointer = Math.hypot(x - pointer.x, y - pointer.y);
+      const proximity = pointer.strength * Math.max(0, 1 - distanceFromPointer / 145);
+      const push = proximity * 15 / Math.max(1, distanceFromPointer);
+      let flash = 0;
+      for (const ripple of activeRipples) {
+        const distanceFromRing = Math.abs(Math.hypot(x - ripple.x, y - ripple.y) - ripple.radius);
+        flash += Math.max(0, 1 - distanceFromRing / 32) * ripple.opacity;
+      }
 
-    const threads = 36;
-    const bands = context.createLinearGradient(foldX - sweep * 0.32, foldY + height * 0.38, foldX + sweep * 0.26, 0);
-    bands.addColorStop(0, "rgba(64, 86, 150, 0)");
-    bands.addColorStop(0.34, "rgba(69, 107, 145, 0.2)");
-    bands.addColorStop(0.62, "rgba(100, 233, 213, 0.68)");
-    bands.addColorStop(0.81, "rgba(85, 151, 208, 0.34)");
-    bands.addColorStop(1, "rgba(92, 113, 204, 0.04)");
-    context.strokeStyle = bands;
-
-    for (let index = 0; index < threads; index += 1) {
-      const row = index / (threads - 1);
-      const bend = Math.sin(row * Math.PI);
-      context.globalAlpha = (compact ? 0.52 : 0.81) * (0.25 + 0.75 * bend);
-      context.lineWidth = index === 22 ? 1.4 : 0.8;
+      context.globalAlpha = Math.min(1, visibility * (0.15 + glowWeight * (0.22 + 0.6 * wave)) + proximity * 0.75 + flash);
       context.beginPath();
-      context.moveTo(foldX - sweep * (0.46 + row * 0.11), height * (1.14 + row * 0.19));
-      context.bezierCurveTo(
-        foldX - sweep * (0.05 + row * 0.19), height * (0.80 + row * 0.16),
-        foldX - sweep * (0.34 - row * 0.12), foldY - height * (0.30 - row * 0.21 + sway * 0.04),
-        foldX + sweep * (row - 0.5) * 0.091, foldY + height * (row - 0.5) * 0.15,
+      context.arc(
+        x + (x - pointer.x) * push,
+        y + (y - pointer.y) * push,
+        1.05 + glowWeight * wave * 1.4 + proximity * 1.2 + Math.min(flash, 1),
+        0, Math.PI * 2,
       );
-      context.bezierCurveTo(
-        foldX + sweep * (0.20 + row * 0.10), foldY + height * (0.04 + row * 0.19),
-        foldX + sweep * (0.23 + row * 0.11), foldY - height * (0.49 - row * 0.17),
-        foldX + sweep * (0.44 + row * 0.17), -height * (0.05 + row * 0.33),
-      );
+      context.fill();
+    }
+
+    context.strokeStyle = "#ceff9b";
+    for (const { x, y, radius, opacity } of activeRipples) {
+      context.globalAlpha = opacity * 0.9;
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
       context.stroke();
     }
     context.globalAlpha = 1;
-
-    if (pointer.light > 0.002) {
-      const x = width * pointer.x;
-      const y = height * pointer.y;
-      const radius = Math.min(290, Math.max(130, width * 0.22));
-      const spotlight = context.createRadialGradient(x, y, 0, x, y, radius);
-      spotlight.addColorStop(0, `rgba(71, 223, 202, ${0.19 * pointer.light})`);
-      spotlight.addColorStop(0.37, `rgba(26, 151, 153, ${0.09 * pointer.light})`);
-      spotlight.addColorStop(1, "rgba(26, 151, 153, 0)");
-      context.fillStyle = spotlight;
-      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-    }
   }
 
-  function tick(time) {
+  function tick(now) {
     if (motion.matches || document.hidden) {
       syncMotion();
       return;
     }
-    pointer.x += (pointer.targetX - pointer.x) * 0.075;
-    pointer.y += (pointer.targetY - pointer.y) * 0.075;
-    pointer.light += ((pointer.active ? 1 : 0) - pointer.light) * 0.075;
-    draw(time);
+    pointer.x += (pointer.targetX - pointer.x) * 0.2;
+    pointer.y += (pointer.targetY - pointer.y) * 0.2;
+    pointer.strength += ((pointer.visible ? 1 : 0) - pointer.strength) * 0.14;
+    while (ripples.length && now - ripples[0].start >= rippleDuration) ripples.shift();
+    draw(now, true);
     frame = requestAnimationFrame(tick);
   }
 
@@ -88,17 +89,22 @@ if (context) {
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    draw(performance.now());
+
+    const spacing = Math.max(31, Math.ceil(Math.sqrt(width * height / 1450)));
+    dots = [];
+    for (let y = spacing / 2; y < height; y += spacing) {
+      for (let x = spacing / 2; x < width; x += spacing) dots.push({ x, y });
+    }
+    draw(performance.now(), !motion.matches);
   }
 
   function syncMotion() {
     cancelAnimationFrame(frame);
     if (motion.matches || document.hidden) {
-      pointer.x = pointer.targetX = 0.72;
-      pointer.y = pointer.targetY = 0.39;
-      pointer.light = 0;
-      pointer.active = false;
-      draw(0);
+      pointer.visible = false;
+      pointer.strength = 0;
+      ripples.length = 0;
+      draw(0, false);
     } else {
       frame = requestAnimationFrame(tick);
     }
@@ -106,11 +112,22 @@ if (context) {
 
   window.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch" || motion.matches) return;
-    pointer.targetX = event.clientX / width;
-    pointer.targetY = event.clientY / height;
-    pointer.active = true;
+    pointer.targetX = event.clientX;
+    pointer.targetY = event.clientY;
+    if (!pointer.visible) {
+      pointer.x = pointer.targetX;
+      pointer.y = pointer.targetY;
+    }
+    pointer.visible = true;
   }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { pointer.active = false; });
+
+  window.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || motion.matches) return;
+    if (ripples.length >= 5) ripples.shift();
+    ripples.push({ x: event.clientX, y: event.clientY, start: performance.now() });
+  }, { passive: true });
+
+  document.documentElement.addEventListener("pointerleave", () => { pointer.visible = false; });
   window.addEventListener("resize", resize, { passive: true });
   document.addEventListener("visibilitychange", syncMotion);
   motion.addEventListener("change", syncMotion);
