@@ -8,26 +8,59 @@
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Veedsi</title>
-    <link rel="stylesheet" href="./styles.css?v=3">
+    <link rel="stylesheet" href="./styles.css?v=4">
     <script defer src="./background.js?v=2"></script>
+    <script defer src="./game.js"></script>
   </head>
   <body>
     <canvas class="sky" aria-hidden="true"></canvas>
     <main class="page">
-      <header class="intro">
-        <h1>Veedsi</h1>
-      </header>
+      <div class="home">
+        <header class="intro">
+          <h1 tabindex="-1">Veedsi</h1>
+        </header>
 
-      <section class="projects" aria-labelledby="projects-heading">
-        <h2 id="projects-heading">Projects</h2>
-        <a class="project-card" href="https://github.com/zopias04/MeshyRIP" target="_blank" rel="noopener noreferrer">
-          <img class="project-logo" src="./assets/meshyrip.png" width="46" height="46" alt="">
-          <span class="project-copy">
-            <span class="project-name">MeshyRIP</span>
-            <span class="project-description">Preview and export Meshy models.</span>
-          </span>
-          <span class="project-arrow" aria-hidden="true">↗</span>
-        </a>
+        <section class="projects" aria-labelledby="projects-heading">
+          <h2 id="projects-heading">Projects</h2>
+          <a class="project-card" href="https://github.com/zopias04/MeshyRIP" target="_blank" rel="noopener noreferrer">
+            <img class="project-logo" src="./assets/meshyrip.png" width="46" height="46" alt="">
+            <span class="project-copy">
+              <span class="project-name">MeshyRIP</span>
+              <span class="project-description">Preview and export Meshy models.</span>
+            </span>
+            <span class="project-arrow" aria-hidden="true">↗</span>
+          </a>
+        </section>
+      </div>
+
+      <section class="grid-game" hidden tabindex="-1" aria-labelledby="game-title" aria-describedby="game-keys">
+        <header class="game-header">
+          <h2 id="game-title">Night Grid</h2>
+          <button type="button" class="game-close" aria-label="Close game" title="Close game">×</button>
+        </header>
+        <dl class="game-stats">
+          <div><dt>Score</dt><dd id="game-score">0</dd></div>
+          <div><dt>Rows</dt><dd id="game-rows">0</dd></div>
+          <div><dt>Level</dt><dd id="game-level">1</dd></div>
+        </dl>
+        <div class="game-screen">
+          <canvas class="game-board" width="432" height="720" role="img" aria-label="Falling-block game board"></canvas>
+          <p class="game-status" role="status" hidden></p>
+        </div>
+        <div class="game-actions" aria-label="Game controls" role="group">
+          <button type="button" data-action="left" aria-label="Move left" title="Move left">←</button>
+          <button type="button" data-action="rotate" aria-label="Turn piece" title="Turn piece">↑</button>
+          <button type="button" data-action="down" aria-label="Move down" title="Move down">↓</button>
+          <button type="button" data-action="right" aria-label="Move right" title="Move right">→</button>
+          <button type="button" data-action="drop">Drop</button>
+        </div>
+        <div class="game-options">
+          <button type="button" data-action="pause">Pause</button>
+          <button type="button" data-action="reset">Restart</button>
+          <button type="button" data-action="pulse" disabled>Pulse 0/2</button>
+        </div>
+        <p id="game-keys">Arrows to move and turn. Space to drop. P to pause.</p>
+        <p class="game-hint">Clear two rows to charge Pulse, then press X to clear the bottom row.</p>
       </section>
     </main>
   </body>
