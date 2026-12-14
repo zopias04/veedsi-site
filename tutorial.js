@@ -1,0 +1,405 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const form = byId("unlock-form");
+const passwordInput = byId("password");
+const errorNotice = byId("gate-error");
+const unlockButton = byId("unlock");
+const work = byId("workspace");
+const lessonPanel = byId("lesson");
+const nav = byId("lesson-nav");
+const search = byId("search");
+const versionLabel = "veedsi-server-opas-v1";
+const iterations = 600000;
+const progressKey = "veedsi-server-progress-v1";
+const formatter = new Intl.NumberFormat("fi", {minimumIntegerDigits: 2});
+let lessons = [];
+let current = 0;
+let saved = readProgress();
+let encryptedGuide;
+
+function readProgress() {
+  try {
+    const data = JSON.parse(localStorage.getItem(progressKey) || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistProgress() {
+  try {
+    localStorage.setItem(progressKey, JSON.stringify(saved));
+  } catch {
+    // The guide still works when storage is disabled.
+  }
+}
+
+function tag(name, className, content) {
+  const node = document.createElement(name);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function section(title) {
+  const block = tag("section", "lesson-section");
+  block.append(tag("h2", "", title));
+  return block;
+}
+
+function decodeBase64(value) {
+  return Uint8Array.from(atob(value), char => char.charCodeAt(0));
+}
+
+async function decryptGuide(passphrase, envelope) {
+  if (envelope.version !== 1) throw Error("version");
+  const encoder = new TextEncoder();
+  const raw = encoder.encode(passphrase);
+  let input;
+  try {
+    input = await crypto.subtle.importKey("raw", raw, "PBKDF2", false, ["deriveKey"]);
+  } finally {
+    raw.fill(0);
+  }
+  const key = await crypto.subtle.deriveKey(
+    {name: "PBKDF2", hash: "SHA-256", salt: decodeBase64(envelope.salt), iterations},
+    input,
+    {name: "AES-GCM", length: 256},
+    false,
+    ["decrypt"]
+  );
+  const data = await crypto.subtle.decrypt(
+    {name: "AES-GCM", iv: decodeBase64(envelope.iv), additionalData: encoder.encode(versionLabel)},
+    key,
+    decodeBase64(envelope.data)
+  );
+  const decoded = JSON.parse(new TextDecoder().decode(data));
+  if (!Array.isArray(decoded) || decoded.length < 10) throw Error("data");
+  return decoded;
+}
+
+function notice(message) {
+  errorNotice.textContent = message;
+  errorNotice.hidden = !message;
+  passwordInput.setAttribute("aria-invalid", message ? "true" : "false");
+}
+
+function updateProgress() {
+  const completed = lessons.filter(item => saved[item.id]?.done).length;
+  byId("progress").max = lessons.length;
+  byId("progress").value = completed;
+  byId("progress-value").textContent = completed + " / " + lessons.length;
+}
+
+function renderNav() {
+  const query = search.value.trim().toLocaleLowerCase("fi");
+  const entries = tag("ul", "nav-list");
+  let previousGroup = "";
+  lessons.forEach((item, index) => {
+    const haystack = [
+      item.title, item.group, item.place, item.lead,
+      item.steps.flat().join(" "), item.figure[2].flat().join(" ")
+    ].join(" ").toLocaleLowerCase("fi");
+    if (query && !query.split(/\s+/).every(word => haystack.includes(word))) return;
+    if (previousGroup !== item.group) {
+      entries.append(tag("li", "nav-group", item.group));
+      previousGroup = item.group;
+    }
+    const row = tag("li");
+    const link = tag("a");
+    link.href = "#" + item.id;
+    link.append(tag("span", "nav-num", formatter.format(index + 1)), tag("span", "", item.title));
+    if (index === current) link.setAttribute("aria-current", "step");
+    if (saved[item.id]?.done) {
+      const indicator = tag("span", "nav-done", "✓");
+      indicator.setAttribute("aria-label", "Valmis");
+      link.append(indicator);
+    }
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      navigate(index, true);
+    });
+    row.append(link);
+    entries.append(row);
+  });
+  nav.replaceChildren(entries.children.length ? entries : tag("p", "no-results", "Hakusanalla ei löytynyt vaiheita."));
+}
+
+function renderFigure(figure) {
+  const [title, path, choices] = figure;
+  const panel = tag("figure", "figure");
+  const body = tag("div", "figure-body");
+  body.append(tag("p", "figure-location", path), tag("h3", "", title));
+  const rows = tag("ul", "choice-list");
+  choices.forEach(([kind, label, detail]) => {
+    const selected = kind === "on" || kind === "radio";
+    const line = tag("li", "choice");
+    const marker = tag("i", (selected ? "on " : "") + kind, kind === "field" ? "≡" : selected ? "✓" : "");
+    marker.setAttribute("aria-hidden", "true");
+    const words = tag("span", "", label);
+    if (kind !== "field") {
+      const state = tag("span", "sr-only", selected ? "Valitse. " : "Jätä valitsematta. ");
+      words.prepend(state);
+    }
+    if (detail) words.append(tag("small", "", detail));
+    line.append(marker, words);
+    rows.append(line);
+  });
+  body.append(rows);
+  panel.append(tag("div", "figure-bar", "HAVAINNEKUVA"), body);
+  panel.append(tag("figcaption", "", "Valintamerkki osoittaa asetuksen, jonka otat käyttöön."));
+  return panel;
+}
+
+function renderSettings(settings) {
+  const wrap = tag("div", "table-wrap");
+  const table = tag("table");
+  const header = tag("thead");
+  const labels = tag("tr");
+  for (const label of ["Kenttä tai kohde", "Valinta tai arvon lähde"]) {
+    const cell = tag("th", "", label);
+    cell.scope = "col";
+    labels.append(cell);
+  }
+  header.append(labels);
+  const rows = tag("tbody");
+  settings.forEach(([name, value]) => {
+    const row = tag("tr");
+    const heading = tag("th", "", name);
+    heading.scope = "row";
+    row.append(heading, tag("td", "", value));
+    rows.append(row);
+  });
+  table.append(header, rows);
+  wrap.append(table);
+  return wrap;
+}
+
+function renderCode([label, command]) {
+  const block = tag("div", "code-block");
+  const header = tag("div", "code-head");
+  const copy = tag("button", "ghost", "Kopioi");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      copy.textContent = "Kopioitu";
+    } catch {
+      copy.textContent = "Valitse teksti kopioidaksesi";
+    }
+    setTimeout(() => { copy.textContent = "Kopioi"; }, 2500);
+  });
+  header.append(tag("span", "", label), copy);
+  const pre = tag("pre");
+  pre.tabIndex = 0;
+  pre.append(tag("code", "", command));
+  block.append(header, pre);
+  return block;
+}
+
+function renderLesson(item) {
+  const heading = tag("header", "lesson-head");
+  const meta = tag("div", "lesson-meta");
+  meta.append(tag("span", "pill", "Vaihe " + formatter.format(current + 1) + " / " + lessons.length), tag("span", "pill place", item.place));
+  const title = tag("h1", "", item.title);
+  title.tabIndex = -1;
+  heading.append(meta, title, tag("p", "lead", item.lead));
+
+  const task = section("Tee näin");
+  const grid = tag("div", "lesson-grid");
+  const steps = tag("ol", "steps");
+  item.steps.forEach(([name, route, detail]) => {
+    const row = tag("li");
+    row.append(tag("h3", "", name), tag("span", "route", route), tag("p", "", detail));
+    steps.append(row);
+  });
+  grid.append(steps, renderFigure(item.figure));
+  task.append(grid);
+
+  const settings = section("Valinnat ja arvot");
+  settings.append(renderSettings(item.settings));
+  const fragments = [heading, task, settings];
+  if (item.image) {
+    const figure = tag("figure", "teaching-diagram");
+    const image = tag("img");
+    image.src = item.image.data;
+    image.alt = item.image.alt;
+    image.width = 1100;
+    image.height = 435;
+    const caption = tag("figcaption", "", item.image.alt);
+    figure.append(image, caption);
+    fragments.push(figure);
+  }
+  if (item.tip) {
+    const tip = tag("aside", "callout");
+    tip.append(tag("strong", "", item.tip[0]), tag("p", "", item.tip[1]));
+    fragments.push(tip);
+  }
+  const snippets = [...(item.code ? [item.code] : []), ...(item.snippets || [])];
+  if (snippets.length) {
+    const commands = section("Komennot ja mallit");
+    for (const snippet of snippets) commands.append(renderCode(snippet));
+    fragments.push(commands);
+  }
+
+  const checkSection = section("Tarkista ennen kuin jatkat");
+  const checks = tag("ul", "checks");
+  item.checks.forEach((text, index) => {
+    const row = tag("li");
+    const label = tag("label");
+    const tick = tag("input");
+    tick.type = "checkbox";
+    tick.checked = Boolean(saved[item.id]?.checks?.[index]);
+    tick.addEventListener("change", () => {
+      const entry = saved[item.id] ||= {};
+      entry.checks ||= {};
+      entry.checks[index] = tick.checked;
+      persistProgress();
+    });
+    label.append(tick, tag("span", "", text));
+    row.append(label);
+    checks.append(row);
+  });
+  checkSection.append(checks);
+  fragments.push(checkSection);
+
+  const help = section("Jos jokin ei toimi");
+  const problems = tag("div", "problems");
+  item.problems.forEach(([question, answer]) => {
+    const row = tag("details");
+    row.append(tag("summary", "", question), tag("p", "", answer));
+    problems.append(row);
+  });
+  help.append(problems);
+  if (item.refs?.length) {
+    const sources = tag("ul", "references");
+    item.refs.forEach(([name, address]) => {
+      const row = tag("li");
+      const link = tag("a", "", name);
+      link.href = address;
+      link.rel = "noreferrer";
+      row.append(link);
+      sources.append(row);
+    });
+    help.append(sources);
+  }
+  fragments.push(help);
+
+  const actions = tag("div", "lesson-nav");
+  if (current > 0) {
+    const previous = tag("a", "ghost", "Edellinen vaihe");
+    previous.href = "#" + lessons[current - 1].id;
+    actions.append(previous);
+  }
+  const done = tag("button", "primary");
+  done.type = "button";
+  function markDoneLabel() {
+    const marked = Boolean(saved[item.id]?.done);
+    done.textContent = marked ? "Valmis ✓" : "Merkitse vaihe valmiiksi";
+    done.setAttribute("aria-pressed", String(marked));
+  }
+  markDoneLabel();
+  done.addEventListener("click", () => {
+    const entry = saved[item.id] ||= {};
+    entry.done = !entry.done;
+    persistProgress();
+    markDoneLabel();
+    updateProgress();
+    renderNav();
+  });
+  actions.append(done);
+  if (current + 1 < lessons.length) {
+    const next = tag("a", "ghost", "Seuraava vaihe");
+    next.href = "#" + lessons[current + 1].id;
+    actions.append(next);
+  }
+  fragments.push(actions);
+  lessonPanel.replaceChildren(...fragments);
+  return title;
+}
+
+function navigate(index, updateHash) {
+  current = index;
+  const item = lessons[index];
+  if (updateHash && location.hash !== "#" + item.id) history.pushState(null, "", "#" + item.id);
+  const title = renderLesson(item);
+  renderNav();
+  byId("sidebar").classList.remove("open");
+  byId("nav-toggle").setAttribute("aria-expanded", "false");
+  byId("nav-toggle").textContent = "Näytä työvaiheet";
+  window.scrollTo({top: 0, behavior: "instant"});
+  title.focus({preventScroll: true});
+}
+
+function fromHash() {
+  if (!lessons.length) return;
+  const index = lessons.findIndex(item => "#" + item.id === location.hash);
+  if (index >= 0 && current !== index) navigate(index, false);
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!window.isSecureContext || !window.crypto?.subtle) {
+    notice("Avaa opas HTTPS-yhteydellä tuetulla selaimella.");
+    return;
+  }
+  notice("");
+  unlockButton.disabled = true;
+  unlockButton.textContent = "Avataan…";
+  const passphrase = passwordInput.value;
+  passwordInput.value = "";
+  try {
+    if (!encryptedGuide) {
+      const response = await fetch("./tutorial.enc?v=lab1", {credentials: "same-origin"});
+      if (!response.ok) throw Error("fetch");
+      encryptedGuide = await response.json();
+    }
+    lessons = await decryptGuide(passphrase, encryptedGuide);
+    byId("gate").hidden = true;
+    byId("lock").hidden = false;
+    work.hidden = false;
+    updateProgress();
+    const starting = lessons.findIndex(item => "#" + item.id === location.hash);
+    navigate(Math.max(0, starting), false);
+  } catch (error) {
+    notice(error.name === "OperationError" ? "Salasana on väärä. Kokeile uudelleen." : "Oppaan avaaminen epäonnistui. Päivitä sivu ja yritä uudelleen.");
+    passwordInput.focus();
+  } finally {
+    unlockButton.disabled = false;
+    unlockButton.textContent = "Avaa opas";
+  }
+});
+
+byId("show-password").addEventListener("click", event => {
+  const show = passwordInput.type === "password";
+  passwordInput.type = show ? "text" : "password";
+  event.currentTarget.textContent = show ? "Piilota" : "Näytä";
+  event.currentTarget.setAttribute("aria-pressed", String(show));
+  passwordInput.focus();
+});
+
+byId("lock").addEventListener("click", () => {
+  lessons = [];
+  lessonPanel.replaceChildren();
+  nav.replaceChildren();
+  search.value = "";
+  work.hidden = true;
+  byId("lock").hidden = true;
+  byId("gate").hidden = false;
+  passwordInput.type = "password";
+  byId("show-password").textContent = "Näytä";
+  byId("show-password").setAttribute("aria-pressed", "false");
+  history.replaceState(null, "", location.pathname + location.search);
+  window.scrollTo({top: 0, behavior: "instant"});
+  passwordInput.focus();
+});
+
+search.addEventListener("input", renderNav);
+byId("nav-toggle").addEventListener("click", event => {
+  const open = byId("sidebar").classList.toggle("open");
+  event.currentTarget.setAttribute("aria-expanded", String(open));
+  event.currentTarget.textContent = open ? "Piilota työvaiheet" : "Näytä työvaiheet";
+});
+window.addEventListener("hashchange", fromHash);
+window.addEventListener("popstate", fromHash);
