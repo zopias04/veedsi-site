@@ -9,11 +9,12 @@ const work = byId("workspace");
 const lessonPanel = byId("lesson");
 const nav = byId("lesson-nav");
 const search = byId("search");
-const versionLabel = "veedsi-server-opas-v1";
-const iterations = 600000;
+const versionLabel = "veedsi-server-opas-v2";
+const iterations = 1200000;
 const progressKey = "veedsi-server-progress-v1";
 const formatter = new Intl.NumberFormat("fi", {minimumIntegerDigits: 2});
 let lessons = [];
+let toolkit = "";
 let current = 0;
 let saved = readProgress();
 let encryptedGuide;
@@ -53,7 +54,7 @@ function decodeBase64(value) {
 }
 
 async function decryptGuide(passphrase, envelope) {
-  if (envelope.version !== 1) throw Error("version");
+  if (envelope.version !== 2) throw Error("version");
   const encoder = new TextEncoder();
   const raw = encoder.encode(passphrase);
   let input;
@@ -75,7 +76,8 @@ async function decryptGuide(passphrase, envelope) {
     decodeBase64(envelope.data)
   );
   const decoded = JSON.parse(new TextDecoder().decode(data));
-  if (!Array.isArray(decoded) || decoded.length < 10) throw Error("data");
+  if (!Array.isArray(decoded.lessons) || decoded.lessons.length < 10 ||
+      typeof decoded.toolkit !== "string" || !decoded.toolkit) throw Error("data");
   return decoded;
 }
 
@@ -198,6 +200,58 @@ function renderCode([label, command]) {
   return block;
 }
 
+function renderRoute(route) {
+  const box = tag("div", "route");
+  box.append(tag("strong", "route-label", "Avaa"));
+  const path = tag("ol", "route-path");
+  route.split(" → ").forEach(name => path.append(tag("li", "", name)));
+  box.append(path);
+  return box;
+}
+
+function renderActions(text) {
+  const lines = text.split("\n").filter(Boolean);
+  if (lines.length < 2) return tag("p", "step-detail", lines[0]);
+  const list = tag("ul", "step-actions");
+  lines.forEach(line => list.append(tag("li", "", line)));
+  return list;
+}
+
+function downloadToolkit() {
+  const zip = new Blob([decodeBase64(toolkit)], {type: "application/zip"});
+  const url = URL.createObjectURL(zip);
+  const link = tag("a");
+  link.href = url;
+  link.download = "LAB11-oppaan-skriptit.zip";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderAutomation([script, when, fallback, command]) {
+  const details = tag("details", "automation");
+  details.append(tag("summary", "", "Milloin kannattaa käyttää skriptiä?"));
+  const content = tag("div", "automation-content");
+  content.append(tag("h3", "", script), tag("p", "", when));
+  if (command) content.append(renderCode(["Windows PowerShell", command]));
+  content.append(tag("h3", "", "Jos skripti pysähtyy"), tag("p", "", fallback));
+  const links = tag("div", "automation-links");
+  const zip = tag("button", "ghost", "Lataa skriptipaketti");
+  zip.type = "button";
+  zip.addEventListener("click", downloadToolkit);
+  const manual = tag("a", "", "Siirry käsiohjeeseen");
+  manual.href = "#kasiohje";
+  manual.addEventListener("click", event => {
+    event.preventDefault();
+    const target = byId("kasiohje");
+    target.scrollIntoView();
+    target.focus({preventScroll: true});
+  });
+  links.append(zip, manual);
+  content.append(links);
+  details.append(content);
+  return details;
+}
+
 function renderLesson(item) {
   const heading = tag("header", "lesson-head");
   const meta = tag("div", "lesson-meta");
@@ -207,19 +261,34 @@ function renderLesson(item) {
   heading.append(meta, title, tag("p", "lead", item.lead));
 
   const task = section("Tee näin");
+  task.id = "kasiohje";
+  task.tabIndex = -1;
   const grid = tag("div", "lesson-grid");
   const steps = tag("ol", "steps");
-  item.steps.forEach(([name, route, detail]) => {
+  item.steps.forEach(([name, route, detail, command]) => {
     const row = tag("li");
-    row.append(tag("h3", "", name), tag("span", "route", route), tag("p", "", detail));
+    row.append(tag("h3", "", name), renderRoute(route), renderActions(detail));
+    if (command) row.append(renderCode(command));
     steps.append(row);
   });
   grid.append(steps, renderFigure(item.figure));
   task.append(grid);
 
-  const settings = section("Valinnat ja arvot");
+  const settings = section(item.settingsTitle || "Mitä kenttiin laitetaan");
   settings.append(renderSettings(item.settings));
-  const fragments = [heading, task, settings];
+  const fragments = [heading];
+  if (item.before) {
+    const start = tag("aside", "start-here");
+    start.append(tag("strong", "", "Ennen kuin aloitat"), tag("p", "", item.before));
+    fragments.push(start);
+  }
+  if (item.tip) {
+    const tip = tag("aside", "callout");
+    tip.append(tag("strong", "", item.tip[0]), tag("p", "", item.tip[1]));
+    fragments.push(tip);
+  }
+  if (item.automation) fragments.push(renderAutomation(item.automation));
+  fragments.push(task, settings);
   if (item.image) {
     const figure = tag("figure", "teaching-diagram");
     const image = tag("img");
@@ -230,11 +299,6 @@ function renderLesson(item) {
     const caption = tag("figcaption", "", item.image.alt);
     figure.append(image, caption);
     fragments.push(figure);
-  }
-  if (item.tip) {
-    const tip = tag("aside", "callout");
-    tip.append(tag("strong", "", item.tip[0]), tag("p", "", item.tip[1]));
-    fragments.push(tip);
   }
   const snippets = [...(item.code ? [item.code] : []), ...(item.snippets || [])];
   if (snippets.length) {
@@ -351,11 +415,13 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=lab1", {credentials: "same-origin"});
+      const response = await fetch("./tutorial.enc?v=lab2", {credentials: "same-origin"});
       if (!response.ok) throw Error("fetch");
       encryptedGuide = await response.json();
     }
-    lessons = await decryptGuide(passphrase, encryptedGuide);
+    const guide = await decryptGuide(passphrase, encryptedGuide);
+    lessons = guide.lessons;
+    toolkit = guide.toolkit;
     byId("gate").hidden = true;
     byId("lock").hidden = false;
     work.hidden = false;
@@ -381,6 +447,7 @@ byId("show-password").addEventListener("click", event => {
 
 byId("lock").addEventListener("click", () => {
   lessons = [];
+  toolkit = "";
   lessonPanel.replaceChildren();
   nav.replaceChildren();
   search.value = "";
