@@ -217,6 +217,30 @@ function renderActions(text) {
   return list;
 }
 
+function renderStepControls(choices) {
+  const labels = {
+    press: "Paina",
+    on: "Rastita",
+    off: "Jätä tyhjäksi",
+    radio: "Valitse",
+    field: "Täytä",
+    do: "Tee"
+  };
+  const block = tag("div", "step-controls");
+  block.append(tag("strong", "step-controls-title", "Painikkeet, rastit ja kentät"));
+  const list = tag("ul", "step-control-list");
+  choices.forEach(([kind, name, value]) => {
+    const row = tag("li", "step-control");
+    const instruction = tag("span", "control-action " + kind, labels[kind]);
+    const content = tag("div", "control-content");
+    content.append(tag("strong", "", name), tag("span", "", value));
+    row.append(instruction, content);
+    list.append(row);
+  });
+  block.append(list);
+  return block;
+}
+
 function downloadToolkit() {
   const zip = new Blob([decodeBase64(toolkit)], {type: "application/zip"});
   const url = URL.createObjectURL(zip);
@@ -265,9 +289,11 @@ function renderLesson(item) {
   task.tabIndex = -1;
   const grid = tag("div", "lesson-grid");
   const steps = tag("ol", "steps");
-  item.steps.forEach(([name, route, detail, command]) => {
+  item.steps.forEach(([name, route, detail, command, choices]) => {
     const row = tag("li");
-    row.append(tag("h3", "", name), renderRoute(route), renderActions(detail));
+    row.append(tag("h3", "", name), renderRoute(route));
+    if (choices?.length) row.append(renderStepControls(choices));
+    row.append(renderActions(detail));
     if (command) row.append(renderCode(command));
     steps.append(row);
   });
@@ -415,7 +441,7 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=lab2", {credentials: "same-origin"});
+      const response = await fetch("./tutorial.enc?v=lab4", {credentials: "same-origin"});
       if (!response.ok) throw Error("fetch");
       encryptedGuide = await response.json();
     }

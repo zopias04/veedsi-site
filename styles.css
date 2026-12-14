@@ -112,6 +112,17 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .step-actions { display: grid; gap: .43rem; color: var(--muted); margin: 0; padding-left: 1.18rem; line-height: 1.46; }
 .step-actions li::marker { color: var(--accent); }
 .step-detail { line-height: 1.5; }
+.step-controls { margin: .64rem 0 .76rem; border: 1px solid #424e3d; border-radius: .45rem; background: #131811; overflow: hidden; }
+.step-controls-title { display: block; padding: .46rem .58rem; background: #263023; color: var(--accent); font-size: .81rem; }
+.step-control-list { list-style: none; padding: 0; margin: 0; }
+.step-control { display: grid; grid-template-columns: minmax(4.5rem, 27%) minmax(0, 1fr); gap: .52rem; padding: .45rem .57rem; align-items: start; font-size: .88rem; line-height: 1.35; }
+.step-control + .step-control { border-top: 1px solid #31392e; }
+.control-action { color: var(--accent); font-weight: 680; overflow-wrap: anywhere; }
+.control-action.on::before { content: "✓ "; }
+.control-action.off { color: var(--muted); }
+.control-action.off::before { content: "□ "; }
+.control-content { display: grid; gap: .16rem; overflow-wrap: anywhere; }
+.control-content > span { color: var(--muted); }
 .steps > li .code-block { margin-top: .72rem; }
 .steps { min-width: 0; }
 .figure { margin: 0; background: var(--panel-raised); border: 1px solid #41483d; border-radius: .72rem; overflow: hidden; }
