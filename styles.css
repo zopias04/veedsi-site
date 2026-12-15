@@ -137,6 +137,22 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 1rem; }
 .control-action.off::before { content: "□ "; }
 .control-content { display: grid; gap: .18rem; }
 .control-content > span { color: var(--muted); }
+.field-value { display: block; justify-self: start; max-width: 100%; padding: .18rem .48rem; border: 1px solid #c5d2f3; border-radius: .3rem; background: var(--blue-soft); color: var(--blue); line-height: 1.4; user-select: all; }
+.step-decisions {
+  margin: .7rem 0;
+  padding: .7rem .8rem;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 .45rem .45rem 0;
+  background: var(--blue-soft);
+}
+.step-decisions dt { color: var(--blue); font-weight: 720; }
+.step-decisions dd { margin: 0; }
+.step-decisions dd + dt { margin-top: .55rem; }
+.step-more { margin-top: .7rem; }
+.step-more summary { padding: .48rem .68rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--blue); font-weight: 660; }
+.step-more summary:hover { background: var(--canvas); }
+.step-result { margin-top: .75rem; padding: .6rem .8rem; border-radius: .45rem; background: var(--green-soft); }
+.step-result strong { color: var(--green); }
 .steps .code-block { margin-top: .75rem; }
 
 .visual, .automation, .problems details { border: 1px solid var(--line); border-radius: .55rem; background: var(--paper); }

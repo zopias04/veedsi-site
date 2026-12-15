@@ -108,7 +108,7 @@ function renderNav() {
   lessons.forEach((item, index) => {
     const haystack = [
       item.title, item.group, item.place, item.lead,
-      item.steps.flat().join(" "), item.figure[2].flat().join(" ")
+      JSON.stringify(item.steps), item.figure[2].flat().join(" ")
     ].join(" ").toLocaleLowerCase("fi");
     if (query && !query.split(/\s+/).every(word => haystack.includes(word))) return;
     if (previousGroup !== item.group) {
@@ -283,17 +283,50 @@ function renderStepControls(choices) {
   const block = tag("div", "step-controls");
   block.append(tag("strong", "step-controls-title", "Tee nämä valinnat"));
   const list = tag("ul", "step-control-list");
-  choices.forEach(([kind, name, value]) => {
+  choices.forEach(([kind, name, value, exact]) => {
     const row = tag("li", "step-control");
     const instruction = tag("span", "control-action " + kind, labels[kind]);
     const content = tag("div", "control-content");
     content.append(tag("strong", "", name));
+    if (exact) content.append(tag("code", "field-value", exact));
     if (value) content.append(tag("span", "", value));
     row.append(instruction, content);
     list.append(row);
   });
   block.append(list);
   return block;
+}
+
+function renderStep([name, route, detail, command, choices, guide]) {
+  const row = tag("li");
+  row.append(tag("h3", "", name));
+  if (guide?.when?.length) {
+    const decisions = tag("dl", "step-decisions");
+    for (const [condition, action] of guide.when) {
+      decisions.append(tag("dt", "", condition), tag("dd", "", action));
+    }
+    row.append(decisions);
+  }
+
+  const instructions = document.createDocumentFragment();
+  if (route) instructions.append(renderRoute(route));
+  if (choices?.length) instructions.append(renderStepControls(choices));
+  if (detail) instructions.append(renderActions(detail));
+  if (command) instructions.append(renderCode(command));
+  if (guide?.expand) {
+    const disclosure = tag("details", "step-more");
+    disclosure.append(tag("summary", "", guide.expand), instructions);
+    row.append(disclosure);
+  } else {
+    row.append(instructions);
+  }
+
+  if (guide?.result) {
+    const result = tag("div", "step-result");
+    result.append(tag("strong", "", "Valmis kun"), tag("p", "", guide.result));
+    row.append(result);
+  }
+  return row;
 }
 
 function downloadToolkit() {
@@ -345,14 +378,7 @@ function renderLesson(item) {
   const figure = tag("details", "visual");
   figure.append(tag("summary", "", "Katso havainnekuva valinnoista"), renderFigure(item.figure));
   const steps = tag("ol", "steps");
-  item.steps.forEach(([name, route, detail, command, choices]) => {
-    const row = tag("li");
-    row.append(tag("h3", "", name), renderRoute(route));
-    if (choices?.length) row.append(renderStepControls(choices));
-    row.append(renderActions(detail));
-    if (command) row.append(renderCode(command));
-    steps.append(row);
-  });
+  item.steps.forEach(itemStep => steps.append(renderStep(itemStep)));
   task.append(figure, steps);
 
   const settings = section(item.settingsTitle || "Mitä kenttiin laitetaan");
@@ -496,7 +522,7 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=boodle3", {credentials: "same-origin"});
+      const response = await fetch("./tutorial.enc?v=boodle4", {credentials: "same-origin"});
       if (!response.ok) throw Error("fetch");
       encryptedGuide = await response.json();
     }
