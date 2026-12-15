@@ -9,15 +9,17 @@ const work = byId("workspace");
 const lessonPanel = byId("lesson");
 const nav = byId("lesson-nav");
 const search = byId("search");
+const contentsLink = byId("contents-link");
 const versionLabel = "veedsi-server-opas-v2";
 const iterations = 1200000;
 const progressKey = "veedsi-server-progress-v1";
 const formatter = new Intl.NumberFormat("fi", {minimumIntegerDigits: 2});
 let lessons = [];
 let toolkit = "";
-let current = 0;
+let current;
 let saved = readProgress();
 let encryptedGuide;
+let unlockAttempt = 0;
 
 function readProgress() {
   try {
@@ -118,14 +120,56 @@ function renderNav() {
       indicator.setAttribute("aria-label", "Valmis");
       link.append(indicator);
     }
-    link.addEventListener("click", event => {
-      event.preventDefault();
-      navigate(index, true);
-    });
     row.append(link);
     entries.append(row);
   });
   nav.replaceChildren(entries.children.length ? entries : tag("p", "no-results", "Hakusanalla ei löytynyt vaiheita."));
+}
+
+function headingWithBreadcrumb(group) {
+  const heading = tag("header", "lesson-head");
+  if (group) {
+    const breadcrumb = tag("nav", "breadcrumb");
+    breadcrumb.setAttribute("aria-label", "Sijainti oppaassa");
+    const overview = tag("a", "", "Sisällys");
+    overview.href = "#sisallys";
+    const separator = tag("span", "", "/");
+    separator.setAttribute("aria-hidden", "true");
+    breadcrumb.append(overview, separator, tag("span", "", group));
+    heading.append(breadcrumb);
+  }
+  return heading;
+}
+
+function renderContents() {
+  const heading = headingWithBreadcrumb();
+  const title = tag("h1", "", "Windows Server -opas");
+  title.tabIndex = -1;
+  heading.append(
+    title,
+    tag("p", "lead", "Etene vaiheissa järjestyksessä. Voit merkitä tehdyt vaiheet valmiiksi ja palata niihin myöhemmin.")
+  );
+  const listSection = section("Sisällys");
+  const list = tag("ol", "contents-list");
+  lessons.forEach((item, index) => {
+    const row = tag("li");
+    const link = tag("a", "contents-item");
+    link.href = "#" + item.id;
+    const number = tag("span", "contents-num", formatter.format(index + 1));
+    number.setAttribute("aria-hidden", "true");
+    const text = tag("span", "contents-text");
+    text.append(tag("strong", "", item.title), tag("span", "", item.place));
+    const indicator = saved[item.id]?.done
+      ? tag("span", "contents-done", "✓ Valmis")
+      : tag("span", "contents-arrow", "→");
+    if (!saved[item.id]?.done) indicator.setAttribute("aria-hidden", "true");
+    link.append(number, text, indicator);
+    row.append(link);
+    list.append(row);
+  });
+  listSection.append(list);
+  lessonPanel.replaceChildren(heading, listSection);
+  return title;
 }
 
 function renderFigure(figure) {
@@ -149,8 +193,7 @@ function renderFigure(figure) {
     rows.append(line);
   });
   body.append(rows);
-  panel.append(tag("div", "figure-bar", "HAVAINNEKUVA"), body);
-  panel.append(tag("figcaption", "", "Valintamerkki osoittaa asetuksen, jonka otat käyttöön."));
+  panel.append(body, tag("figcaption", "", "Rastitetut asetukset otetaan käyttöön."));
   return panel;
 }
 
@@ -227,13 +270,14 @@ function renderStepControls(choices) {
     do: "Tee"
   };
   const block = tag("div", "step-controls");
-  block.append(tag("strong", "step-controls-title", "Painikkeet, rastit ja kentät"));
+  block.append(tag("strong", "step-controls-title", "Tee nämä valinnat"));
   const list = tag("ul", "step-control-list");
   choices.forEach(([kind, name, value]) => {
     const row = tag("li", "step-control");
     const instruction = tag("span", "control-action " + kind, labels[kind]);
     const content = tag("div", "control-content");
-    content.append(tag("strong", "", name), tag("span", "", value));
+    content.append(tag("strong", "", name));
+    if (value) content.append(tag("span", "", value));
     row.append(instruction, content);
     list.append(row);
   });
@@ -253,7 +297,7 @@ function downloadToolkit() {
 
 function renderAutomation([script, when, fallback, command]) {
   const details = tag("details", "automation");
-  details.append(tag("summary", "", "Milloin kannattaa käyttää skriptiä?"));
+  details.append(tag("summary", "", "Skripti ja ohje virhetilanteeseen"));
   const content = tag("div", "automation-content");
   content.append(tag("h3", "", script), tag("p", "", when));
   if (command) content.append(renderCode(["Windows PowerShell", command]));
@@ -277,17 +321,18 @@ function renderAutomation([script, when, fallback, command]) {
 }
 
 function renderLesson(item) {
-  const heading = tag("header", "lesson-head");
+  const heading = headingWithBreadcrumb(item.group);
   const meta = tag("div", "lesson-meta");
-  meta.append(tag("span", "pill", "Vaihe " + formatter.format(current + 1) + " / " + lessons.length), tag("span", "pill place", item.place));
+  meta.append(tag("span", "lesson-counter", "Vaihe " + (current + 1) + " / " + lessons.length), tag("span", "place", item.place));
   const title = tag("h1", "", item.title);
   title.tabIndex = -1;
   heading.append(meta, title, tag("p", "lead", item.lead));
 
-  const task = section("Tee näin");
+  const task = section("Tee käsin");
   task.id = "kasiohje";
   task.tabIndex = -1;
-  const grid = tag("div", "lesson-grid");
+  const figure = tag("details", "visual");
+  figure.append(tag("summary", "", "Katso havainnekuva valinnoista"), renderFigure(item.figure));
   const steps = tag("ol", "steps");
   item.steps.forEach(([name, route, detail, command, choices]) => {
     const row = tag("li");
@@ -297,8 +342,7 @@ function renderLesson(item) {
     if (command) row.append(renderCode(command));
     steps.append(row);
   });
-  grid.append(steps, renderFigure(item.figure));
-  task.append(grid);
+  task.append(figure, steps);
 
   const settings = section(item.settingsTitle || "Mitä kenttiin laitetaan");
   settings.append(renderSettings(item.settings));
@@ -316,15 +360,15 @@ function renderLesson(item) {
   if (item.automation) fragments.push(renderAutomation(item.automation));
   fragments.push(task, settings);
   if (item.image) {
-    const figure = tag("figure", "teaching-diagram");
+    const diagram = tag("figure", "teaching-diagram");
     const image = tag("img");
     image.src = item.image.data;
     image.alt = item.image.alt;
     image.width = 1100;
     image.height = 435;
     const caption = tag("figcaption", "", item.image.alt);
-    figure.append(image, caption);
-    fragments.push(figure);
+    diagram.append(image, caption);
+    fragments.push(diagram);
   }
   const snippets = [...(item.code ? [item.code] : []), ...(item.snippets || [])];
   if (snippets.length) {
@@ -409,11 +453,11 @@ function renderLesson(item) {
   return title;
 }
 
-function navigate(index, updateHash) {
+function navigate(index) {
   current = index;
-  const item = lessons[index];
-  if (updateHash && location.hash !== "#" + item.id) history.pushState(null, "", "#" + item.id);
-  const title = renderLesson(item);
+  const title = index === -1 ? renderContents() : renderLesson(lessons[index]);
+  if (index === -1) contentsLink.setAttribute("aria-current", "page");
+  else contentsLink.removeAttribute("aria-current");
   renderNav();
   byId("sidebar").classList.remove("open");
   byId("nav-toggle").setAttribute("aria-expanded", "false");
@@ -424,8 +468,9 @@ function navigate(index, updateHash) {
 
 function fromHash() {
   if (!lessons.length) return;
-  const index = lessons.findIndex(item => "#" + item.id === location.hash);
-  if (index >= 0 && current !== index) navigate(index, false);
+  const hash = location.hash;
+  const index = lessons.findIndex(item => "#" + item.id === hash);
+  if ((index >= 0 || !hash || hash === "#sisallys") && current !== index) navigate(index);
 }
 
 form.addEventListener("submit", async event => {
@@ -434,6 +479,7 @@ form.addEventListener("submit", async event => {
     notice("Avaa opas HTTPS-yhteydellä tuetulla selaimella.");
     return;
   }
+  const attempt = ++unlockAttempt;
   notice("");
   unlockButton.disabled = true;
   unlockButton.textContent = "Avataan…";
@@ -446,22 +492,29 @@ form.addEventListener("submit", async event => {
       encryptedGuide = await response.json();
     }
     const guide = await decryptGuide(passphrase, encryptedGuide);
+    if (attempt !== unlockAttempt) return;
     lessons = guide.lessons;
     toolkit = guide.toolkit;
     byId("gate").hidden = true;
     byId("lock").hidden = false;
+    contentsLink.hidden = false;
     work.hidden = false;
     updateProgress();
     const starting = lessons.findIndex(item => "#" + item.id === location.hash);
-    navigate(Math.max(0, starting), false);
+    navigate(starting);
   } catch (error) {
+    if (attempt !== unlockAttempt) return;
     notice(error.name === "OperationError" ? "Salasana on väärä. Kokeile uudelleen." : "Oppaan avaaminen epäonnistui. Päivitä sivu ja yritä uudelleen.");
     passwordInput.focus();
   } finally {
-    unlockButton.disabled = false;
-    unlockButton.textContent = "Avaa opas";
+    if (attempt === unlockAttempt) resetUnlockButton();
   }
 });
+
+function resetUnlockButton() {
+  unlockButton.disabled = false;
+  unlockButton.textContent = "Avaa opas";
+}
 
 byId("show-password").addEventListener("click", event => {
   const show = passwordInput.type === "password";
@@ -471,24 +524,45 @@ byId("show-password").addEventListener("click", event => {
   passwordInput.focus();
 });
 
-byId("lock").addEventListener("click", () => {
+function lockGuide() {
+  unlockAttempt++;
   lessons = [];
   toolkit = "";
+  current = undefined;
   lessonPanel.replaceChildren();
   nav.replaceChildren();
   search.value = "";
   work.hidden = true;
   byId("lock").hidden = true;
+  contentsLink.hidden = true;
   byId("gate").hidden = false;
+  notice("");
+  resetUnlockButton();
+  passwordInput.value = "";
   passwordInput.type = "password";
   byId("show-password").textContent = "Näytä";
   byId("show-password").setAttribute("aria-pressed", "false");
-  history.replaceState(null, "", location.pathname + location.search);
+}
+
+byId("lock").addEventListener("click", () => {
+  lockGuide();
   window.scrollTo({top: 0, behavior: "instant"});
   passwordInput.focus();
 });
 
+byId("brand").addEventListener("click", event => {
+  if (work.hidden || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  location.hash = "sisallys";
+});
+window.addEventListener("pagehide", lockGuide);
 search.addEventListener("input", renderNav);
+nav.addEventListener("click", event => {
+  const active = event.target.closest('a[aria-current="step"]');
+  if (!active || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate(current);
+});
 byId("nav-toggle").addEventListener("click", event => {
   const open = byId("sidebar").classList.toggle("open");
   event.currentTarget.setAttribute("aria-expanded", String(open));
