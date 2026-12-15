@@ -8,6 +8,10 @@ const unlockButton = byId("unlock");
 const work = byId("workspace");
 const lessonPanel = byId("lesson");
 const nav = byId("lesson-nav");
+const sidebar = byId("sidebar");
+const navOpen = byId("nav-open");
+const navClose = byId("nav-close");
+const narrowScreen = window.matchMedia("(max-width: 51rem)");
 const search = byId("search");
 const contentsLink = byId("contents-link");
 const versionLabel = "veedsi-server-opas-v2";
@@ -20,6 +24,7 @@ let current;
 let saved = readProgress();
 let encryptedGuide;
 let unlockAttempt = 0;
+let hoverTimer;
 
 function readProgress() {
   try {
@@ -168,7 +173,13 @@ function renderContents() {
     list.append(row);
   });
   listSection.append(list);
-  lessonPanel.replaceChildren(heading, listSection);
+  const network = tag("details", "visual network-settings");
+  if (lessons[0]?.network?.length) {
+    network.append(tag("summary", "", "IP-, DNS- ja DHCP-asetukset"), renderSettings(lessons[0].network));
+    lessonPanel.replaceChildren(heading, network, listSection);
+  } else {
+    lessonPanel.replaceChildren(heading, listSection);
+  }
   return title;
 }
 
@@ -358,7 +369,7 @@ function renderLesson(item) {
     fragments.push(tip);
   }
   if (item.automation) fragments.push(renderAutomation(item.automation));
-  fragments.push(task, settings);
+  fragments.push(...(item.settingsFirst ? [settings, task] : [task, settings]));
   if (item.image) {
     const diagram = tag("figure", "teaching-diagram");
     const image = tag("img");
@@ -459,9 +470,7 @@ function navigate(index) {
   if (index === -1) contentsLink.setAttribute("aria-current", "page");
   else contentsLink.removeAttribute("aria-current");
   renderNav();
-  byId("sidebar").classList.remove("open");
-  byId("nav-toggle").setAttribute("aria-expanded", "false");
-  byId("nav-toggle").textContent = "Näytä työvaiheet";
+  if (narrowScreen.matches) setSidebar(false);
   window.scrollTo({top: 0, behavior: "instant"});
   title.focus({preventScroll: true});
 }
@@ -487,7 +496,7 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=lab4", {credentials: "same-origin"});
+      const response = await fetch("./tutorial.enc?v=boodle2", {credentials: "same-origin"});
       if (!response.ok) throw Error("fetch");
       encryptedGuide = await response.json();
     }
@@ -532,6 +541,7 @@ function lockGuide() {
   lessonPanel.replaceChildren();
   nav.replaceChildren();
   search.value = "";
+  setSidebar(false);
   work.hidden = true;
   byId("lock").hidden = true;
   contentsLink.hidden = true;
@@ -563,10 +573,28 @@ nav.addEventListener("click", event => {
   event.preventDefault();
   navigate(current);
 });
-byId("nav-toggle").addEventListener("click", event => {
-  const open = byId("sidebar").classList.toggle("open");
-  event.currentTarget.setAttribute("aria-expanded", String(open));
-  event.currentTarget.textContent = open ? "Piilota työvaiheet" : "Näytä työvaiheet";
+function setSidebar(open, moveFocus = false) {
+  clearTimeout(hoverTimer);
+  work.classList.toggle("sidebar-open", open);
+  sidebar.hidden = !open;
+  navOpen.hidden = open;
+  navOpen.setAttribute("aria-expanded", String(open));
+  if (moveFocus) (open ? navClose : navOpen).focus({preventScroll: true});
+}
+
+navOpen.addEventListener("pointerenter", event => {
+  if (event.pointerType === "mouse") {
+    hoverTimer = setTimeout(() => setSidebar(true, document.activeElement === navOpen), 200);
+  }
+});
+navOpen.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
+navOpen.addEventListener("click", () => setSidebar(true, true));
+navClose.addEventListener("click", () => setSidebar(false, true));
+work.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !sidebar.hidden && !event.defaultPrevented) {
+    event.preventDefault();
+    setSidebar(false, true);
+  }
 });
 window.addEventListener("hashchange", fromHash);
 window.addEventListener("popstate", fromHash);

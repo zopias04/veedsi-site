@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Boodle</title>
-  <link rel="stylesheet" href="./styles.css?v=boodle1">
-  <script src="./tutorial.js?v=boodle1" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=boodle2">
+  <script src="./tutorial.js?v=boodle2" defer></script>
 </head>
 <body>
   <a class="skip" href="#content">Siirry sisältöön</a>
@@ -29,7 +29,7 @@
         <p>Tee näyttötehtävä vaihe kerrallaan. Jokaisessa vaiheessa näet, mistä aloitat, mitä valitset ja miten tarkistat lopputuloksen.</p>
       </div>
       <div class="access-card">
-        <span class="access-icon" aria-hidden="true"><i></i></span>
+        <span class="access-icon" aria-hidden="true"><span class="lock-icon"></span></span>
         <h2>Avaa opas</h2>
         <p>Syötä oppaan salasana aloittaaksesi.</p>
         <form id="unlock-form">
@@ -47,9 +47,16 @@
     </section>
 
     <div class="workspace" id="workspace" hidden>
-      <button class="mobile-nav ghost" id="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false">Näytä työvaiheet</button>
-      <aside class="sidebar" id="sidebar" aria-label="Oppaan navigointi">
-        <p class="sidebar-title">Työvaiheet</p>
+      <button class="panel-control panel-open ghost" id="nav-open" type="button" aria-label="Avaa sivupaneeli" aria-controls="sidebar" aria-expanded="false">
+        <span class="panel-icon" aria-hidden="true"></span>Avaa
+      </button>
+      <aside class="sidebar" id="sidebar" aria-label="Oppaan navigointi" hidden>
+        <div class="sidebar-head">
+          <p class="sidebar-title">Työvaiheet</p>
+          <button class="panel-control ghost" id="nav-close" type="button" aria-label="Sulje sivupaneeli" aria-controls="sidebar">
+            <span class="panel-icon" aria-hidden="true"></span>Sulje
+          </button>
+        </div>
         <div class="progress-label"><span>Oma edistyminen</span><strong id="progress-value">0 / 16</strong></div>
         <progress id="progress" value="0" max="16" aria-label="Valmiit vaiheet"></progress>
         <label class="sr-only" for="search">Etsi työvaihetta</label>
