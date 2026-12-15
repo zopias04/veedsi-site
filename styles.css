@@ -173,6 +173,17 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 1rem; }
 .choice small { display: block; color: var(--muted); margin-top: .19rem; font-size: .86rem; }
 .callout, .start-here { display: grid; gap: .13rem; margin: 1rem 0; padding: .72rem .95rem; border-left: 3px solid var(--blue); background: var(--blue-soft); border-radius: 0 .5rem .5rem 0; }
 .callout strong, .start-here strong { color: var(--blue); }
+.attention {
+  display: grid;
+  gap: .28rem;
+  margin: 1.05rem 0;
+  padding: .75rem .95rem;
+  border-left: 4px solid var(--danger);
+  border-radius: 0 .5rem .5rem 0;
+  background: #fff0f1;
+  color: #75202b;
+}
+.attention strong { color: var(--danger); font-size: 1.13rem; }
 .start-here p, .callout p, .automation-content p { color: var(--muted); }
 .automation { margin-top: .95rem; }
 .automation-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; padding: .2rem .85rem .85rem; }

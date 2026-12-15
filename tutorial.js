@@ -384,6 +384,11 @@ function renderLesson(item) {
   const settings = section(item.settingsTitle || "Mitä kenttiin laitetaan");
   settings.append(renderSettings(item.settings));
   const fragments = [heading];
+  if (item.attention) {
+    const attention = tag("aside", "attention");
+    attention.append(tag("strong", "", item.attention[0]), tag("p", "", item.attention[1]));
+    fragments.push(attention);
+  }
   if (item.before) {
     const start = tag("aside", "start-here");
     start.append(tag("strong", "", "Ennen kuin aloitat"), tag("p", "", item.before));
@@ -522,7 +527,7 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=boodle4", {credentials: "same-origin"});
+      const response = await fetch("./tutorial.enc?v=boodle5", {credentials: "same-origin"});
       if (!response.ok) throw Error("fetch");
       encryptedGuide = await response.json();
     }
