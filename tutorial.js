@@ -527,7 +527,7 @@ form.addEventListener("submit", async event => {
   passwordInput.value = "";
   try {
     if (!encryptedGuide) {
-      const response = await fetch("./tutorial.enc?v=boodle9", {
+      const response = await fetch("./tutorial.enc?v=boodle10", {
         credentials: "same-origin",
         cache: "no-store"
       });
